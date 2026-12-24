@@ -1,68 +1,58 @@
-# dubcrt — control map
+# undubcrt
 
-`dubcrt.crt` is a 4-bank
-[Magic Desk](https://sourceforge.net/p/vice-emu/code/HEAD/tree/trunk/vice/src/c64/cart/magicdesk.c)
-C64 cartridge holding several music visualizers, a game, and a hidden remix tool. This
-documents the controls for each app and how to reach the hidden mode. Findings were
-verified under [asid-vice](https://github.com/anarkiwi/asid-vice) via
-[vice-driver](https://github.com/anarkiwi/vice-driver); the screengrabs are VICE's own
-rendered frames.
-
-## Menu
+`dubcrt.crt` is a 4-bank Magic Desk C64 cartridge (© 2016 GOTO80) holding seven music
+visualizers, a game, and a hidden remix tool. This documents its controls and how to
+reach the hidden tool, with the tools that show each finding by running the cartridge on
+[vagrant-moses](https://github.com/anarkiwi/vagrant-moses).
 
 ![title screen](img/01_title.png)
 
-Boot drops you on the title screen. Number keys launch apps; **SPACE** always returns:
+## Controls
+
+After a boot animation the cartridge shows its title. Number keys start apps from there:
 
 | Key | App |
 |-----|-----|
 | **1**–**7** | music visualizers |
-| **8** | the game (collect the `$` pickups) |
-| **9** | secret **defMON** remix tool — *locked until the puzzle is solved* |
+| **8** | the game |
+| **9** | the **defMON** remix tool, locked until the puzzle is solved |
 | **SPACE** | back to the title |
 
-## Controls
-
-**Visualizers (1–7) and the secret tool (9)** expose 9 live parameters (colours, speeds,
-waveforms…); each key cycles one:
+In an app, holding a key steps one of its parameters (colours, speeds, waveforms) through
+its range:
 
 | Key | Param | Key | Param |
 |-----|-------|-----|-------|
 | **F1** | 0 | **CRSR ←→** | 5 |
-| **F3** | 1 | **Left&nbsp;Shift** | 6 |
-| **F5** | 2 | **Right&nbsp;Shift** | 7 |
-| **F7** | 3 | **C=** (Commodore) | 8 |
-| **CRSR ↑↓** | 4 | **SPACE** | exit |
+| **F3** | 1 | **Left Shift** | 6 |
+| **F5** | 2 | **Right Shift** | 7 |
+| **F7** | 3 | **C=** | 8, the tune |
+| **CRSR ↑↓** | 4 | | |
 
-**The game (8)** uses **joystick port 2**:
+Each app starts with its own tune until the puzzle's first stage is solved. From then on
+**C=** on the title picks the tune, shown as the digit that falls down the screen, that
+the next app plays. The ranges are in [docs/controls.md](docs/controls.md).
+
+The game is played with a joystick in port 2: left and right walk, up and down climb
+ladders, and fire starts a game and jumps. The `$` pickups arm the title's puzzle.
 
 ![the game](img/02_game.png)
 
-| Input | Effect |
-|-------|--------|
-| Joystick **↑ ↓ ← →** | move |
-| **Fire** | action |
-| **SPACE** | exit to title |
+## The remix tool
 
-The `$` symbols are the collectibles that arm the hidden mode.
+Solving the pipe puzzle on the title unlocks it: [docs/secret.md](docs/secret.md).
 
-## Secret remix mode
+![the remix tool](img/06_secret.png)
 
-Solving the title-screen pipe puzzle unlocks the hidden **defMON** music tool on key
-**9**. Full walkthrough: **[SECRET.md](SECRET.md)**.
+## Tools
 
-![secret defMON tool](img/06_secret.png)
+They need Python 3.12 or later and your own `dubcrt.crt` in the repository root.
 
-## Repo contents
+```sh
+pip install -r requirements.txt
+python -m tools.probe puzzle   # unlock the remix tool with keys and joystick only
+python -m tools.disasm         # disassemble the boot code, the title and every app
+```
 
-| Path | Purpose |
-|------|---------|
-| `README.md`, `SECRET.md` | controls and the secret walkthrough |
-| `img/` | VICE screengrabs |
-| `tools/` | all scripts: boot harness (`drv.py`), screengrab driver (`capture.py`, via `vice_driver.display`), probing (`nav.py`, `apps.py`, `dumpall.py`, `verify.py`, `secret.py`, `probe.py`, `keyprobe.py`) and the disassembly generators |
-| `DISASSEMBLY.md` | how to regenerate the disassembly |
-
-Run the scripts from the repo root, e.g. `python tools/capture.py`.
-
-The cartridge image (`dubcrt.crt`), binary dumps (`*.bin`) and generated disassembly
-(`*.asm`) are intentionally **not** tracked — see `.gitignore` and `DISASSEMBLY.md`.
+[docs/tools.md](docs/tools.md) describes them all. The cartridge, and the banks, dumps and
+disassembly made from it, are copyrighted and not tracked.

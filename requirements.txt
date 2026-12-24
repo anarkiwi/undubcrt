@@ -1,0 +1,7 @@
+cloudchaymber==0.17.0
+dejennings==0.8.1
+jennings==0.54.0
+numpy==2.5.5
+tqdm==4.70.2
+vagrant-moses[images]==0.58.0
+vice-driver==0.13.0

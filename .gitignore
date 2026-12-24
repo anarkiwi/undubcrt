@@ -6,3 +6,10 @@
 __pycache__/
 *.pyc
 *.asm
+.agent-tmp/
+.claude/
+.coverage*
+.fixturecache/
+.venv/
+build/
+local/
