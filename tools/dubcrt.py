@@ -8,9 +8,12 @@ from typing import NamedTuple
 
 import numpy as np
 from jennings.devices.mpu6502 import MPU
+from vagrant_moses import Machine, NativeSid, memmap, roms
 from vagrant_moses.inputs import JOY_DOWN, JOY_FIRE, JOY_LEFT, JOY_RIGHT, JOY_UP
+from vagrant_moses.monitor import EmuMon
+from vagrant_moses.runlog import RunLog
 
-from tools.emulator import FRAME, Session
+FRAME = memmap.PAL.cycles_per_frame
 
 TITLE, GAME, REMIX = 9, 7, 8
 # Where the resident program with its music player, and the running app, lie.
@@ -80,14 +83,43 @@ class Move(NamedTuple):
     lost: bool
 
 
-class Dubcrt(Session):
-    """The cartridge, driven through its keyboard and joystick.
+def power_on(crt: bytes) -> Machine:
+    """A native C64 with ``crt`` attached, at reset."""
+    images = roms.load_roms(("kernal", "basic", "chargen"))
+    sids = {memmap.SID_BASE: NativeSid("6581")}
+    machine = Machine(sids=sids, roms=images, backend="native")
+    machine.attach_cartridge(crt)
+    machine.reset()
+    return machine
 
-    ``executed`` marks what ran of the code now loaded, from when it started."""
+
+class Dubcrt(EmuMon):
+    """The monitor of a machine with the cartridge, driven through its keyboard and
+    joystick. Its waits run the machine, never the host's clock.
+
+    ``log`` marks what ran of the code now loaded, from when it started, and if
+    ``writers`` what last stored to each byte."""
+
+    def __init__(self, crt: bytes, writers: bool = False) -> None:
+        super().__init__(power_on(crt))
+        self.record(writers)
+
+    @property
+    def log(self) -> RunLog:
+        """The record of what ran."""
+        return self.on_run
+
+    def peek(self, addr: int, count: int = 1) -> bytes:
+        """``count`` bytes of RAM at ``addr``."""
+        return bytes(self.m.ram[addr : addr + count])
+
+    def poke(self, addr: int, data: bytes) -> None:
+        """Set RAM at ``addr``."""
+        self.m.ram[addr : addr + len(data)] = data
 
     def byte(self, addr: int) -> int:
         """The byte of RAM at ``addr``."""
-        return self.machine.ram[addr]
+        return self.m.ram[addr]
 
     @property
     def app(self) -> int:
@@ -114,21 +146,21 @@ class Dubcrt(Session):
 
     def boot(self) -> None:
         """Run from reset, through the boot animation, to the title."""
-        self.until(
+        self.wait_until(
             lambda: self._running()
             and self.app == TITLE
             and self.peek(LIMITS, 2) != KEYS_OFF,
             _BOOT,
             "title",
         )
-        self.executed[:] = False
+        self.log.executed[:] = False
 
     def switch(self, key: str) -> int:
         """Hold ``key`` until the running app ends; the app that then starts."""
         with self.held(key):
-            self.until(lambda: not self._running(), _SWITCH, f"{key} ends the app")
-        self.until(self._running, _SWITCH, f"{key} starts an app")
-        self.executed[slice(*CODE_AREAS[1])] = False
+            self.wait_until(lambda: not self._running(), _SWITCH, f"{key} ends the app")
+        self.wait_until(self._running, _SWITCH, f"{key} starts an app")
+        self.log.executed[slice(*CODE_AREAS[1])] = False
         return self.app
 
     def launch(self, app: int) -> None:
@@ -147,9 +179,9 @@ class Dubcrt(Session):
         values = [self.byte(PARAMS + param)]
         with self.held(PARAM_KEYS[param]):
             # The key scan runs once a frame and sets the tune parameter's limit.
-            self.run(2 * FRAME)
+            self.run_cycles(2 * FRAME)
             while self.byte(LIMITS + param):
-                self.until(
+                self.wait_until(
                     lambda: self.byte(PARAMS + param) != values[-1],
                     _STEP,
                     f"{PARAM_KEYS[param]} changes its parameter",
@@ -164,22 +196,22 @@ class Dubcrt(Session):
         """Hold C= until ``tune`` is chosen."""
         if self.byte(PARAMS + TUNE) != tune:
             with self.held(PARAM_KEYS[TUNE]):
-                self.until(
+                self.wait_until(
                     lambda: self.byte(PARAMS + TUNE) == tune, _STEP, f"tune {tune}"
                 )
 
     def start_game(self) -> None:
         """Run until the game has drawn its map, then press fire."""
-        self.until(lambda: self.byte(MAP_STATE) == MAP_READY, _MAP, "map")
-        self.joystick(JOY_FIRE)
-        self.until(lambda: not self.byte(LIVES) & GAME_OVER, _MAP, "game")
-        self.joystick(0)
+        self.wait_until(lambda: self.byte(MAP_STATE) == MAP_READY, _MAP, "map")
+        self.m.set_joystick(2, JOY_FIRE)
+        self.wait_until(lambda: not self.byte(LIVES) & GAME_OVER, _MAP, "game")
+        self.m.set_joystick(2, 0)
 
     def move(self, joystick: int) -> None:
         """Hold ``joystick`` for one of the player's moves."""
-        self.joystick(joystick)
-        self.run(self._move_cycles())
-        self.joystick(0)
+        self.m.set_joystick(2, joystick)
+        self.run_cycles(self._move_cycles())
+        self.m.set_joystick(2, 0)
 
     def _move_cycles(self) -> int:
         return (self.byte(PLAYER_PERIOD) + 1) * FRAME
@@ -190,7 +222,7 @@ class Dubcrt(Session):
 
         A breadth-first search over the player's states, whose transitions are the
         game's own move routine run on a copy of memory."""
-        cpu = MPU(memory=bytearray(self.machine.ram))
+        cpu = MPU(memory=bytearray(self.m.ram))
         ram = cpu.memory
         have, lives = ram[PICKUPS], ram[LIVES]
         start = tuple(ram[at] for at in PLAYER)
@@ -228,7 +260,9 @@ class Dubcrt(Session):
                 if lost:
                     break
             if self.byte(LIVES) & GAME_OVER:
-                self.until(lambda: self.byte(MAP_STATE) != MAP_READY, _MAP, "new map")
+                self.wait_until(
+                    lambda: self.byte(MAP_STATE) != MAP_READY, _MAP, "new map"
+                )
                 self.start_game()
 
     def pickups_needed(self) -> int:
@@ -263,9 +297,9 @@ def unlocked(session: Dubcrt) -> Iterator[tuple[str, Dubcrt]]:
     """Boot to the title, then start each app straight from there, the gate poked open
     for the remix tool, yielding its name and its own copy of the machine."""
     session.boot()
-    yield "title", session.fork()
+    yield "title", session.clone()
     for app in range(TITLE):
-        twin = session.fork()
+        twin = session.clone()
         if app == REMIX:
             twin.poke(GATE, bytes([len(STAGES)]))
         twin.launch(app)

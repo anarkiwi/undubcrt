@@ -36,7 +36,7 @@ SPILL = (0x0800, 0x080F)
 
 def causes(session: Dubcrt) -> np.ndarray:
     """The index in ``CAUSES`` that each address's differences have now."""
-    writer = session.writer
+    writer = session.log.writer
     klass = app_listing(session, ENTRIES).klass
     unpacked = np.any([(writer >= lo) & (writer < hi) for lo, hi in UNPACKERS], axis=0)
     code = klass & (Klass.OPCODE | Klass.OPERAND) != 0
@@ -78,13 +78,13 @@ def main(argv: list[str] | None = None) -> int:
 
     failed = False
     visit = unlocked if args.unlocked else tour
-    visits = visit(Dubcrt(args.crt.read_bytes(), trace=True))
+    visits = visit(Dubcrt(args.crt.read_bytes(), writers=True))
     for name, session in tqdm(visits, total=len(NAMES), unit="app"):
-        session.sleep(args.seconds)
+        session.clock.sleep(args.seconds)
         if name not in dumps:
             continue
         cause = causes(session)
-        ours = np.frombuffer(session.memory(), np.uint8)
+        ours = np.frombuffer(session.mem_get(0, 0xFFFF), np.uint8)
         for path, data in dumps.pop(name):
             differs = np.frombuffer(data, np.uint8) != ours
             counts = [

@@ -11,30 +11,25 @@ from collections.abc import Iterator
 
 import dejennings as dj
 import numpy as np
+from jennings_handler import run
+from jennings_handler.load import load_bytes
 from tqdm import tqdm
 from vagrant_moses.cartridge import read_crt
 
 from tools import cli
 from tools.dubcrt import CODE_AREAS, ENTRIES, NAMES, START, Dubcrt, unlocked
-from tools.emulator import Session
 
 ROML = 0x8000
+# Where the cold start's copy runs, and frames enough for it to be made.
+BOOT_STUB, BOOT_FRAMES = 0x0100, 250
 # The CPU port the resident program runs with: I/O and RAM, no ROM.
 IO_PORT = 0x35
 
 
 def boot_copy(crt: bytes) -> dj.Copy:
     """The block of bank 0 that the cartridge's cold start copies to RAM and runs."""
-    session = Session(crt)
-    machine = session.machine
-    machine.copies_arm()
-    session.until(session.executed.any, 5, "code in RAM")
-    ran = int(np.flatnonzero(session.executed)[0])
-    source = {c.dst: c.src for c in machine.copies() if c.src_chip == "roml"}
-    end = ran
-    while source.get(end) == source[ran] + end - ran:
-        end += 1
-    return dj.Copy(source[ran], ran, end - ran)
+    facts = run.observe(load_bytes(crt), BOOT_FRAMES)
+    return next(copy for copy in run.copies(facts) if copy.dst == BOOT_STUB)
 
 
 def boot_listing(crt: bytes) -> dj.Listing:
@@ -59,7 +54,9 @@ def app_listing(session: Dubcrt, entries: dict[int, str]) -> dj.Listing:
     return dj.descend(
         image,
         dict(entries),
-        oracle=dj.Oracle(executed=frozenset(np.flatnonzero(session.executed).tolist())),
+        oracle=dj.Oracle(
+            executed=frozenset(np.flatnonzero(session.log.executed).tolist())
+        ),
         ports=dict.fromkeys(entries, IO_PORT),
         names=entries,
     )
@@ -71,7 +68,7 @@ def listings(crt: bytes, seconds: float) -> Iterator[tuple[str, dj.Listing]]:
     yield "bank0", boot_listing(crt)
     entries = {START: "start", **ENTRIES}
     for name, session in unlocked(Dubcrt(crt)):
-        session.sleep(seconds)
+        session.clock.sleep(seconds)
         yield name, app_listing(session, entries)
         entries = ENTRIES
 
