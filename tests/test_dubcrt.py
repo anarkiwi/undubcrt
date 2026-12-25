@@ -1,20 +1,33 @@
 """Operating the synthetic cartridge."""
 
+import numpy as np
 import pytest
 from vagrant_moses.inputs import JOY_FIRE, JOY_LEFT, JOY_RIGHT, JOY_UP
 
 import cartridge
 from tools import dubcrt
-from tools.dubcrt import GAME, PLAYER, REMIX, TITLE
-from tools.emulator import FRAME
+from tools.dubcrt import FRAME, GAME, PLAYER, REMIX, TITLE
 
 
 def test_boot_waits_for_the_key_scan(title):
     assert title.app == TITLE
     assert title.peek(dubcrt.LIMITS, 8) == bytes(cartridge.LIMITS)
-    assert title.executed.sum() == 0
-    title.run(FRAME)
+    assert title.log.executed.sum() == 0
+    title.run_cycles(FRAME)
     assert title.byte(dubcrt.FIRST_BOOT) == 0
+
+
+def test_a_clone_is_independent_and_runs_identically(title):
+    twin = title.clone()
+    for session in (title, twin):
+        with session.held("F1"):
+            session.run_cycles(10 * FRAME)
+    assert title.peek(0, 0x10000) == twin.peek(0, 0x10000)
+    twin.poke(dubcrt.GRID, b"\x09")
+    assert title.byte(dubcrt.GRID) != 9
+    ran = title.log.executed.copy()
+    twin.launch(3)
+    assert np.array_equal(title.log.executed, ran) and title.app != twin.app
 
 
 @pytest.mark.parametrize("app", range(REMIX))
@@ -26,9 +39,9 @@ def test_launch_and_leave(title, app):
 
 
 def test_leaving_the_title_does_nothing(title):
-    before = title.monotonic()
+    before = title.m.cycle
     title.leave()
-    assert title.monotonic() == before
+    assert title.m.cycle == before
 
 
 def test_the_remix_tool_needs_the_puzzle(title):

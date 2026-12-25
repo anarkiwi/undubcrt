@@ -8,6 +8,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 
 from tqdm import tqdm
+from vagrant_moses.video import screenshot
 
 from tools import cli
 from tools.dubcrt import GAME, REMIX, Dubcrt
@@ -34,28 +35,28 @@ def photograph(crt: bytes) -> Iterator[tuple[str, Dubcrt]]:
     yield SHOTS[0], session
 
     session.launch(GAME)
-    best = session.fork()
+    best = session.clone()
     for _ in session.play(session.pickups_needed()):
         if session.screen.count(PICKUP) > best.screen.count(PICKUP):
-            best = session.fork()
+            best = session.clone()
     yield SHOTS[1], best
     session.leave()
 
-    scrambled = session.fork()
+    scrambled = session.clone()
     scrambled.turn(SCRAMBLED)
     yield SHOTS[2], scrambled
 
     session.turn(session.stage(0))
-    session.sleep(RECOLOUR)
+    session.clock.sleep(RECOLOUR)
     yield SHOTS[3], session
 
     session.turn(session.stage(1))
-    session.sleep(RECOLOUR)
-    session.until(lambda: credited(session), 60, CREDIT)
+    session.clock.sleep(RECOLOUR)
+    session.wait_until(lambda: credited(session), 60, CREDIT)
     yield SHOTS[4], session
 
     session.launch(REMIX)
-    session.sleep(DRAW)
+    session.clock.sleep(DRAW)
     yield SHOTS[5], session
 
 
@@ -65,7 +66,7 @@ def main(argv: list[str] | None = None) -> None:
     out = cli.directory(args.out)
     shots = photograph(args.crt.read_bytes())
     for name, session in tqdm(shots, total=len(SHOTS), unit="shot"):
-        session.screengrab(out / f"{name}.png")
+        screenshot(session.m, out / f"{name}.png")
 
 
 if __name__ == "__main__":

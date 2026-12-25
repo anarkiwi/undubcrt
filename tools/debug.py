@@ -8,8 +8,6 @@ commands from stdin."""
 from __future__ import annotations
 
 import sys
-import tempfile
-from pathlib import Path
 
 from jennings_handler import debug, live
 from jennings_handler.session import Session
@@ -41,12 +39,8 @@ def main(argv: list[str] | None = None) -> int:
     debug.console_options(parser)
     args = parser.parse_args(argv)
     visits = unlocked(Dubcrt(args.crt.read_bytes()))
-    machine = next(session.machine for name, session in visits if name == args.app)
-    with tempfile.TemporaryDirectory() as workdir:
-        if not args.annotations:
-            args.annotations = Path(workdir) / "names.json"
-            live.ram_notes(LABELS).save(args.annotations)
-        return debug.console(Session(machine), args)
+    machine = next(session.m for name, session in visits if name == args.app)
+    return debug.console(Session(machine), args, notes=live.ram_notes(LABELS))
 
 
 if __name__ == "__main__":

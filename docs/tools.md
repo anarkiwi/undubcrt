@@ -17,9 +17,9 @@ there unless `--crt` names another file, and prints its options with `--help`.
 | `debug` | opens a debugger at the title or an app, with the cartridge's names |
 | `capture` | takes the screengrabs in `img/` |
 
-`tools/emulator.py` runs the cartridge on vagrant-moses' native C64. Its waits advance the
-machine, never the host's clock, so a run is reproducible. `tools/dubcrt.py` names the
-cartridge's variables and operates its keys, game and puzzle.
+`tools/dubcrt.py` names the cartridge's variables and operates its keys, game and puzzle on
+vagrant-moses' native C64. Its waits advance the machine, never the host's clock, so a run
+is reproducible.
 
 ## Debugging
 

@@ -27,7 +27,7 @@ def _booted():
 @pytest.fixture
 def title(booted):
     """The synthetic cartridge at its title."""
-    return booted.fork()
+    return booted.clone()
 
 
 @pytest.fixture(scope="session")

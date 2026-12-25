@@ -19,8 +19,8 @@ def main(argv: list[str] | None = None) -> None:
     out = cli.directory(args.out)
     visits = tour(Dubcrt(args.crt.read_bytes()))
     for name, session in tqdm(visits, total=len(NAMES), unit="app"):
-        session.sleep(args.seconds)
-        (out / f"{name}.bin").write_bytes(session.memory())
+        session.clock.sleep(args.seconds)
+        (out / f"{name}.bin").write_bytes(session.mem_get(0, 0xFFFF))
 
 
 if __name__ == "__main__":

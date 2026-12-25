@@ -1,8 +1,8 @@
 cloudchaymber==0.19.0
-dejennings==0.8.1
+dejennings==0.10.0
 jennings==0.54.0
-jennings-handler==0.42.0
+jennings-handler==0.44.0
 numpy==2.5.5
 tqdm==4.70.2
-vagrant-moses[images]==0.59.0
+vagrant-moses[images]==0.60.1
 vice-driver==0.13.0

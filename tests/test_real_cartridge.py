@@ -5,8 +5,7 @@ import hashlib
 import pytest
 
 from tools import banks, dubcrt, probe
-from tools.dubcrt import GAME, REMIX, STAGES, TITLE, Dubcrt
-from tools.emulator import FRAME
+from tools.dubcrt import FRAME, GAME, REMIX, STAGES, TITLE, Dubcrt
 
 BANKS = (
     "4dc472ba6d7e3c40d85de803b239389aa429b0efdf25cb2b626d465ea5557ef1",
@@ -26,7 +25,7 @@ def _crt(real_crt):
 def _at_title(crt):
     session = Dubcrt(crt)
     session.boot()
-    session.run(FRAME)
+    session.run_cycles(FRAME)
     return session
 
 
@@ -45,7 +44,7 @@ def test_boot_state(at_title):
 
 @pytest.mark.parametrize("app", range(REMIX))
 def test_keys_launch_apps_and_space_returns(at_title, app):
-    session = at_title.fork()
+    session = at_title.clone()
     session.launch(app)
     session.leave()
 
@@ -57,7 +56,7 @@ def test_puzzle_by_input_alone(crt):
 
 
 def test_key_9_is_locked(at_title):
-    session = at_title.fork()
+    session = at_title.clone()
     session.poke(dubcrt.GATE, b"\x01")
     with pytest.raises(TimeoutError):
         session.switch("9")
@@ -65,7 +64,7 @@ def test_key_9_is_locked(at_title):
 
 def test_four_pickups_free_one_rotation(at_title):
     for pickups, rotations in ((3, 3), (4, 4), (8, 5), (36, 12), (40, 12)):
-        session = at_title.fork()
+        session = at_title.clone()
         session.launch(0)
         session.poke(dubcrt.PICKUPS, bytes([pickups]))
         session.leave()
@@ -74,7 +73,7 @@ def test_four_pickups_free_one_rotation(at_title):
 
 
 def test_the_game_clears_the_pickups(at_title):
-    session = at_title.fork()
+    session = at_title.clone()
     session.poke(dubcrt.PICKUPS, b"\x05")
     session.launch(GAME)
     assert session.byte(dubcrt.PICKUPS) == 0

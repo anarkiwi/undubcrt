@@ -70,9 +70,9 @@ def test_a_difference_is_put_down_to_its_cause(
 def test_compare_reaches_apps_with_the_gate_poked_open(crt_path, tmp_path, capsys):
     session = dubcrt.Dubcrt(crt_path.read_bytes())
     twin = next(s for name, s in dubcrt.unlocked(session) if name == "app8")
-    twin.sleep(0.5)
+    twin.clock.sleep(0.5)
     path = tmp_path / "remix.bin"
-    path.write_bytes(twin.memory())
+    path.write_bytes(twin.mem_get(0, 0xFFFF))
     assert compared(crt_path, "--unlocked", path) == 0
     assert "remix.bin app8: differing code 0/" in capsys.readouterr().out
 

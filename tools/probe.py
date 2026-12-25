@@ -55,8 +55,8 @@ def tunes(crt: bytes) -> dict[int, list[int]]:
     for gate in tqdm(range(len(STAGES) + 1), unit="gate"):
         title.poke(dubcrt.GATE, bytes([gate]))
         found[gate] = []
-        for tune in title.fork().cycle_param(dubcrt.TUNE):
-            session = title.fork()
+        for tune in title.clone().cycle_param(dubcrt.TUNE):
+            session = title.clone()
             session.choose_tune(tune)
             session.launch(0)
             found[gate].append(session.byte(dubcrt.LOADED_TUNE))
@@ -95,7 +95,7 @@ def puzzle(crt: bytes) -> Dubcrt:
 
     def report(event: str) -> None:
         print(
-            f"{session.monotonic():6.1f}s {event}: gate {session.gate}, tiles "
+            f"{session.clock.monotonic():6.1f}s {event}: gate {session.gate}, tiles "
             f"{session.grid.hex(' ')} turn through 1-{session.byte(dubcrt.ROTATIONS) - 1}"
         )
 
