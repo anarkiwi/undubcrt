@@ -3,8 +3,9 @@
 import hashlib
 
 import pytest
+from vagrant_moses.cartridge import read_crt
 
-from tools import banks, dubcrt, probe
+from tools import dubcrt, probe
 from tools.dubcrt import FRAME, GAME, REMIX, STAGES, TITLE, Dubcrt
 
 BANKS = (
@@ -29,10 +30,10 @@ def _at_title(crt):
     return session
 
 
-def test_banks(real_crt, tmp_path):
-    banks.main(["--crt", str(real_crt), "--out", str(tmp_path)])
-    files = [tmp_path / f"bank{i}.bin" for i in range(len(BANKS))]
-    assert tuple(hashlib.sha256(f.read_bytes()).hexdigest() for f in files) == BANKS
+def test_banks(crt):
+    chips = {chip.bank: chip.data for chip in read_crt(crt).chips}
+    digests = tuple(hashlib.sha256(chips[i]).hexdigest() for i in sorted(chips))
+    assert digests == BANKS
 
 
 def test_boot_state(at_title):

@@ -54,5 +54,5 @@ python -m tools.probe puzzle   # unlock the remix tool with keys and joystick on
 python -m tools.disasm         # disassemble the boot code, the title and every app
 ```
 
-[docs/tools.md](docs/tools.md) describes them all. The cartridge, and the banks, dumps and
-disassembly made from it, are copyrighted and not tracked.
+[docs/tools.md](docs/tools.md) describes them all. The cartridge and its disassembly are
+copyrighted and not tracked.

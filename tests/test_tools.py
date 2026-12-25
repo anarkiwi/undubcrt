@@ -6,81 +6,8 @@ from jennings.acme import assemble
 from PIL import Image
 
 import cartridge
-from tools import banks, capture, compare, debug, disasm, dubcrt, dump, probe
+from tools import capture, debug, disasm, dubcrt, probe
 from tools.dubcrt import CODE_AREAS, NAMES
-
-DISPATCH = 0x0852
-
-
-def test_banks(crt_path, tmp_path):
-    banks.main(["--crt", str(crt_path), "--out", str(tmp_path)])
-    files = sorted(tmp_path.iterdir())
-    assert [path.name for path in files] == [f"bank{i}.bin" for i in range(4)]
-    assert tuple(path.read_bytes() for path in files) == cartridge.banks()
-
-
-@pytest.fixture(name="dumps", scope="module")
-def _dumps(crt_path, tmp_path_factory):
-    out = tmp_path_factory.mktemp("ram")
-    dump.main(["--crt", str(crt_path), "--out", str(out), "--seconds", "0.5"])
-    return out
-
-
-def compared(crt_path, *args):
-    return compare.main(["--crt", str(crt_path), "--seconds", "0.5", *map(str, args)])
-
-
-def test_dumps_are_of_each_app(dumps):
-    states = {name: (dumps / f"{name}.bin").read_bytes() for name in NAMES}
-    assert [data[dubcrt.APP] for data in states.values()] == [9, *range(9)]
-    assert states["app8"][dubcrt.GATE] == 2
-
-
-def test_a_dump_matches_its_own_app(crt_path, dumps, capsys):
-    assert compared(crt_path, *(dumps / f"{name}.bin" for name in NAMES)) == 0
-    lines = capsys.readouterr().out.splitlines()
-    assert len(lines) == len(NAMES)
-    assert all("differing code 0/" in line for line in lines)
-
-
-@pytest.mark.parametrize(
-    "name, address, cause, status",
-    [
-        ("title", DISPATCH, "code", 1),
-        ("title", dubcrt.KEY_CELLS, "unpacked", 1),
-        ("title", 0xD020, "io", 0),
-        ("title", 0x7000, "power-on", 0),
-        # The key that starts app 0 turns the first tile.
-        ("app0", dubcrt.GRID, "written", 0),
-    ],
-)
-def test_a_difference_is_put_down_to_its_cause(
-    crt_path, dumps, tmp_path, capsys, name, address, cause, status
-):
-    data = bytearray((dumps / f"{name}.bin").read_bytes())
-    data[address] ^= 0xFF
-    path = tmp_path / "changed.bin"
-    path.write_bytes(data)
-    assert compared(crt_path, path) == status
-    counts = capsys.readouterr().out.split("differing ")[1].splitlines()[0]
-    differing = [c.split("/")[0] for c in counts.split(", ")]
-    assert [c for c in differing if not c.endswith(" 0")] == [f"{cause} 1"]
-
-
-def test_compare_reaches_apps_with_the_gate_poked_open(crt_path, tmp_path, capsys):
-    session = dubcrt.Dubcrt(crt_path.read_bytes())
-    twin = next(s for name, s in dubcrt.unlocked(session) if name == "app8")
-    twin.clock.sleep(0.5)
-    path = tmp_path / "remix.bin"
-    path.write_bytes(twin.mem_get(0, 0xFFFF))
-    assert compared(crt_path, "--unlocked", path) == 0
-    assert "remix.bin app8: differing code 0/" in capsys.readouterr().out
-
-
-def test_compare_rejects_other_files(crt_path, capsys):
-    with pytest.raises(SystemExit):
-        compared(crt_path, crt_path.parent / "synthetic.crt")
-    assert "is not a 64K dump" in capsys.readouterr().err
 
 
 def test_boot_copy_is_the_stub(crt_path):

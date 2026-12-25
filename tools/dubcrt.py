@@ -30,8 +30,6 @@ ENTRIES = {
     0xC003: "app_irq",
     0xC006: "app_main",
 }
-# The code that unpacks: the boot stub in page 1, and the resident depacker.
-UNPACKERS = ((0x0100, 0x0200), (0x0E00, 0x0F00))
 PARAM_KEYS = "F1 F3 F5 F7 CRSRUD CRSRLR LSHIFT RSHIFT CBM".split()
 TUNE = 8
 CELLS = 9
@@ -97,12 +95,11 @@ class Dubcrt(EmuMon):
     """The monitor of a machine with the cartridge, driven through its keyboard and
     joystick. Its waits run the machine, never the host's clock.
 
-    ``log`` marks what ran of the code now loaded, from when it started, and if
-    ``writers`` what last stored to each byte."""
+    ``log`` marks what ran of the code now loaded, from when it started."""
 
-    def __init__(self, crt: bytes, writers: bool = False) -> None:
+    def __init__(self, crt: bytes) -> None:
         super().__init__(power_on(crt))
-        self.record(writers)
+        self.record()
 
     @property
     def log(self) -> RunLog:
@@ -304,24 +301,6 @@ def unlocked(session: Dubcrt) -> Iterator[tuple[str, Dubcrt]]:
             twin.poke(GATE, bytes([len(STAGES)]))
         twin.launch(app)
         yield f"app{app}", twin
-
-
-def tour(session: Dubcrt) -> Iterator[tuple[str, Dubcrt]]:
-    """Boot to the title, then start one app after another from it, yielding each
-    one's name, and ``session``, as it starts running. The puzzle is solved on the
-    way, its pickups granted."""
-    session.boot()
-    yield "title", session
-    for app in range(REMIX):
-        session.launch(app)
-        yield f"app{app}", session
-        if app == GAME:
-            session.poke(PICKUPS, bytes([session.pickups_needed()]))
-        session.leave()
-    for number in range(len(STAGES)):
-        session.turn(session.stage(number))
-    session.launch(REMIX)
-    yield f"app{REMIX}", session
 
 
 NAMES = ("title", *(f"app{app}" for app in range(REMIX + 1)))
