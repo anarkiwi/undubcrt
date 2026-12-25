@@ -1,10 +1,19 @@
 """The findings in docs/, on the real cartridge."""
 
+import hashlib
+
 import pytest
+from vagrant_moses.cartridge import read_crt
 
 from tools import dubcrt, probe
 from tools.dubcrt import FRAME, GAME, REMIX, STAGES, TITLE, Dubcrt
 
+BANKS = (
+    "4dc472ba6d7e3c40d85de803b239389aa429b0efdf25cb2b626d465ea5557ef1",
+    "25228c45de5857e1acad2931d729d87265f4617d8931db6a0a48a3771254ce07",
+    "d2e52443d213f16993f7e0849c8f59b155dfc0c76e850f96b7c2879778a8fb26",
+    "e3206d29a466dfbded9a3fac1a6a471cb57e8789a794ab2b1f671212f415350c",
+)
 TARGETS = "070204010001060205", "070b04090308060a05"
 
 
@@ -19,6 +28,12 @@ def _at_title(crt):
     session.boot()
     session.run_cycles(FRAME)
     return session
+
+
+def test_banks(crt):
+    chips = {chip.bank: chip.data for chip in read_crt(crt).chips}
+    digests = tuple(hashlib.sha256(chips[i]).hexdigest() for i in sorted(chips))
+    assert digests == BANKS
 
 
 def test_boot_state(at_title):
