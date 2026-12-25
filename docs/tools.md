@@ -5,9 +5,6 @@ there unless `--crt` names another file, and prints its options with `--help`.
 
 | Tool | What it does |
 |------|--------------|
-| `banks` | writes the four ROM banks to `build/banks/` |
-| `dump` | writes the 64K the CPU sees at the title and in every app to `build/ram/` |
-| `compare` | explains each difference between RAM dumps and the native machine |
 | `disasm` | writes the disassembly to `build/asm/` |
 | `probe controls` | the values each parameter key steps through |
 | `probe tunes` | the tune loaded by each choice on the title |
@@ -32,17 +29,6 @@ python -m tools.debug app8 --do "break app_irq; run; dis app_irq 8; back 3; who 
 ```
 
 Without `--do` or `--script` it reads commands from stdin; `help` lists them.
-
-## Comparing dumps
-
-`compare` takes the machine to the app a dump is of, and puts each differing byte down to
-what last stored to it: the unpacker, the running program, a chip, or nothing since
-power-on. Code and data as unpacked must match exactly; the rest is state that moves on as
-the program runs. By default the machine visits the apps in turn, as `dump` does; pass
-`--unlocked` for dumps of apps each started straight from the first title, the gate poked
-open for the remix tool. What one app leaves behind stays in memory where the next does not
-unpack over it. `--seconds` must be at least as long as the dumped app had run, so that
-every variable the program sets has been set.
 
 ## Disassembly
 
