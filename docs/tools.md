@@ -14,11 +14,24 @@ there unless `--crt` names another file, and prints its options with `--help`.
 | `probe game` | what each joystick direction does, from playing the game |
 | `probe puzzle` | unlocks the remix tool with keys and joystick only |
 | `probe gates` | every instruction that stores to the puzzle's variables |
+| `debug` | opens a debugger at the title or an app, with the cartridge's names |
 | `capture` | takes the screengrabs in `img/` |
 
 `tools/emulator.py` runs the cartridge on vagrant-moses' native C64. Its waits advance the
 machine, never the host's clock, so a run is reproducible. `tools/dubcrt.py` names the
 cartridge's variables and operates its keys, game and puzzle.
+
+## Debugging
+
+`debug` starts an app as `disasm` does, the remix tool's gate poked open, and runs
+[jennings-handler](https://github.com/anarkiwi/jennings-handler)'s debugger there. The
+names of the entry points and variables work wherever a command takes an address:
+
+```sh
+python -m tools.debug app8 --do "break app_irq; run; dis app_irq 8; back 3; who gate"
+```
+
+Without `--do` or `--script` it reads commands from stdin; `help` lists them.
 
 ## Comparing dumps
 
