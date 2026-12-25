@@ -6,7 +6,7 @@ from jennings.acme import assemble
 from PIL import Image
 
 import cartridge
-from tools import banks, capture, compare, disasm, dubcrt, dump, probe
+from tools import banks, capture, compare, debug, disasm, dubcrt, dump, probe
 from tools.dubcrt import CODE_AREAS, NAMES
 
 DISPATCH = 0x0852
@@ -178,3 +178,11 @@ def test_probe_gates(crt_path):
     assert sorted(counts["pickups"]) == [["app7"], ["app7"], ["title"]]
     assert counts["rotations"] == [["title"]]
     assert counts["gate"] == [["title"], ["title"]]
+
+
+def test_debug_opens_an_app_by_name(crt_path, capsys):
+    commands = "print cpu(@app); print cpu(@gate); break app_irq; run; back"
+    assert debug.main(["--crt", str(crt_path), "app8", "--do", commands]) == 0
+    out = capsys.readouterr().out
+    assert "\n8 $8\n" in out and "\n2 $2\n" in out
+    assert "break $C003" in out and "app_irq:" in out

@@ -56,9 +56,18 @@ def test_writer_is_the_last_store_to_ram(loop):
     assert 0x8000 <= loop.writer[0x2000] < 0xA000
 
 
+def test_a_fork_records_its_own_stores(loop):
+    twin = loop.fork()
+    twin.writer[:] = -1
+    twin.poke(0x2006, b"\x02\x30")
+    twin.machine.mpu.pc = 0x2000
+    twin.run(FRAME)
+    assert twin.writer[0x3002] == 0x2005 and loop.writer[0x3002] == -1
+
+
 def test_a_jammed_cpu_raises(loop):
     loop.poke(0x3001, b"\x01")
-    with pytest.raises(RuntimeError, match="jammed at"):
+    with pytest.raises(RuntimeError, match="JAM at"):
         loop.run(FRAME)
 
 

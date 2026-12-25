@@ -1,7 +1,7 @@
 """A cartridge running on vagrant-moses' cycle-exact C64.
 
-``Session`` is the clock of its own monitor: every wait runs the machine, so what a
-session does depends only on the cartridge and the calls made.
+Every wait of a ``Session`` runs the machine, so what it does depends only on the
+cartridge and the calls made.
 """
 
 from __future__ import annotations
@@ -9,12 +9,11 @@ from __future__ import annotations
 import copy
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from functools import cache
 from pathlib import Path
 
 import numpy as np
 from vagrant_moses import Machine, NativeSid, memmap, roms
-from vagrant_moses.cartridge import chip_at
+from vagrant_moses.cartridge import chips_at
 from vagrant_moses.machine import ACCESS_CHIPS
 from vagrant_moses.monitor import EmuMon
 from vagrant_moses.raster import capture
@@ -24,9 +23,6 @@ from vice_driver.keys import lookup
 
 HZ = memmap.PAL.clock_hz
 FRAME = memmap.PAL.cycles_per_frame
-# Cycles between drains: fewer than the instructions or accesses either ring holds.
-CHUNK = 100_000
-OSC3 = memmap.SID_BASE + 0x1B
 _RAM = ACCESS_CHIPS.index("ram")
 
 # Colodore, by VIC-II colour index.
@@ -37,13 +33,6 @@ PALETTE = np.frombuffer(
     ),
     np.uint8,
 ).reshape(16, 3)
-
-
-@cache
-def from_ram(fetch: int) -> bool:
-    """Whether a ``mapping << 16 | pc`` opcode fetch of the history read RAM."""
-    mapping, pc = divmod(fetch, 0x10000)
-    return chip_at(pc, mapping & 7, mapping)[0] == "ram"
 
 
 class Session:
@@ -63,49 +52,51 @@ class Session:
         self.trace = trace
         self.executed = np.zeros(0x10000, bool)
         self.writer = np.full(0x10000, -1)
-        self._adopt(EmuMon(machine))
+        self._watch(EmuMon(machine))
 
-    def _adopt(self, monitor: EmuMon) -> None:
+    def _watch(self, monitor: EmuMon) -> None:
+        """Record what ``monitor`` runs; a cloned machine has no access log armed."""
         self.monitor = monitor
-        self.machine = monitor.m
-        monitor.clock = self
+        monitor.on_run = self.record
         if self.trace:
-            self.machine.access_arm(limit=CHUNK)
+            self.machine.access_arm()
+
+    @property
+    def machine(self) -> Machine:
+        """The machine the monitor runs."""
+        return self.monitor.m
 
     def fork(self) -> Session:
         """An independent copy that runs identically from here."""
         twin = copy.copy(self)
         twin.executed, twin.writer = self.executed.copy(), self.writer.copy()
         # pylint: disable-next=protected-access
-        twin._adopt(self.monitor.clone())
+        twin._watch(self.monitor.clone())
         return twin
 
     def monotonic(self) -> float:
         """Emulated seconds since power-on."""
-        return self.machine.cycle / HZ
+        return self.monitor.clock.monotonic()
 
     def sleep(self, seconds: float) -> None:
         """Run for ``seconds`` of emulated time."""
-        self.run(max(1, int(seconds * HZ)))
+        self.monitor.clock.sleep(seconds)
 
     def run(self, cycles: int) -> None:
         """Run for ``cycles``, recording what executes."""
-        machine = self.machine
-        end = machine.cycle + cycles
-        while machine.cycle < end:
-            machine.run(min(end, machine.cycle + CHUNK))
-            history = machine.history_array()
-            fetches = history["mapping"].astype(np.int64) << 16 | history["pc"]
-            ran = [f & 0xFFFF for f in np.unique(fetches).tolist() if from_ram(f)]
-            self.executed[ran] = True
-            if self.trace:
-                rows, dropped = machine.access_array()
-                if dropped:
-                    raise RuntimeError(f"{dropped} accesses were not recorded")
-                kept = rows["write"] & ~rows["dummy"] & (rows["chip"] == _RAM)
-                self.writer[rows["addr"][kept]] = rows["pc"][kept]
-            if machine.jammed:
-                raise RuntimeError(f"CPU jammed at ${machine.mpu.pc:04X}")
+        self.monitor.run_cycles(cycles)
+
+    def record(self, machine: Machine) -> None:
+        """Record what ``machine`` ran since its rings were last read."""
+        history = machine.history_array()
+        pc = history["pc"]
+        self.executed[pc[chips_at(pc, history["mapping"]) == _RAM]] = True
+        if self.trace:
+            rows, dropped = machine.access_array()
+            if dropped:
+                raise RuntimeError(f"{dropped} accesses were not recorded")
+            kept = rows["write"] & ~rows["dummy"] & (rows["chip"] == _RAM)
+            self.writer[rows["addr"][kept]] = rows["pc"][kept]
 
     def until(self, ready: Callable[[], bool], timeout: float, what: str) -> None:
         """Run until ``ready()``, tested once a frame."""
@@ -135,12 +126,7 @@ class Session:
 
     def memory(self) -> bytes:
         """The 64K the CPU sees, read without side effects."""
-        # Every side-effect-free read of the SID's oscillator and envelope registers
-        # or a mirror of them clocks a copy of the chip from the last real read, so a
-        # copy of the machine makes one first.
-        twin = self.monitor.clone()
-        twin.mem_get(OSC3, OSC3, side_effects=True)
-        return twin.mem_get(0, 0xFFFF)
+        return self.monitor.mem_get(0, 0xFFFF)
 
     def poke(self, addr: int, data: bytes) -> None:
         """Set RAM at ``addr``."""
