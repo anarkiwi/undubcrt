@@ -20,6 +20,7 @@ jobs:
     timeout-minutes: 20
     env:
       FIXTURECACHE_DIR: ${{ github.workspace }}/.fixturecache
+      FIXTURECACHE_OFFLINE: "1"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -32,6 +33,7 @@ jobs:
         with:
           path: .fixturecache
           key: fixtures-${{ hashFiles('requirements.txt') }}
+          restore-keys: fixtures-
       - run: pip install -r requirements-dev.txt
       - run: black --check tools tests
       - run: pylint tools tests
