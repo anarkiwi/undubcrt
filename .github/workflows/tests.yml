@@ -33,6 +33,7 @@ jobs:
         with:
           path: .fixturecache
           key: fixtures-${{ hashFiles('requirements.txt') }}
+          restore-keys: fixtures-
       - run: pip install -r requirements-dev.txt
       - run: black --check tools tests
       - run: pylint tools tests
